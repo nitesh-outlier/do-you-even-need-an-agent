@@ -30,6 +30,20 @@ Estimates (for all four levels, even infeasible ones):
 Give realistic whole numbers. Do not compute any costs.`;
 
 export async function POST(req: Request) {
+  // Checked first so every request, even a malformed one, counts toward the limit.
+  const limit = await checkLimit(clientIp(req));
+  if (!limit.ok) {
+    const wait = humanWait(limit.retryAfterSec);
+    const error =
+      limit.scope === "visitor"
+        ? `You've hit the limit of checks per hour. Try again in ${wait}.`
+        : `This site has reached its daily limit of checks. Try again in ${wait}.`;
+    return Response.json(
+      { error },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } },
+    );
+  }
+
   let body: unknown;
   try {
     body = await req.json();
@@ -55,19 +69,6 @@ export async function POST(req: Request) {
     return Response.json(
       { error: "Server is missing ANTHROPIC_API_KEY." },
       { status: 500 },
-    );
-  }
-
-  const limit = await checkLimit(clientIp(req));
-  if (!limit.ok) {
-    const wait = humanWait(limit.retryAfterSec);
-    const error =
-      limit.scope === "visitor"
-        ? `You've hit the limit of checks per hour. Try again in ${wait}.`
-        : `This site has reached its daily limit of checks. Try again in ${wait}.`;
-    return Response.json(
-      { error },
-      { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } },
     );
   }
 
