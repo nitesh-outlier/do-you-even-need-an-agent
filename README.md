@@ -1,36 +1,36 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Do You Even Need an Agent?
 
-## Getting Started
+Describe a problem and get the lowest level of AI machinery that solves it (rule, prompt, workflow, or agent), plus a token and cost comparison of all four.
 
-First, run the development server:
+- The model (Claude Opus 5.5, via `app/api/analyze/route.ts`) returns only the verdict, the reasons, and raw token estimates, using structured output.
+- All token and cost math happens in code (`lib/cost.ts`). The model never does arithmetic.
+- Prices are entered by the user and never sent to the server.
+
+## Run locally
 
 ```bash
+npm install
+echo "ANTHROPIC_API_KEY=sk-ant-..." > .env.local
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Deploy to Vercel
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Push this folder to a GitHub repo and import it in Vercel (framework: Next.js, no settings to change).
+2. Add the environment variable `ANTHROPIC_API_KEY` in Project → Settings → Environment Variables.
+3. Deploy.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Or use the CLI: `npx vercel` and then `npx vercel env add ANTHROPIC_API_KEY`.
 
-## Learn More
+## Cost formulas
 
-To learn more about Next.js, take a look at the following resources:
+Per run (`in` = input tokens per step, `out` = output tokens per step, `g` = context growth per step, `n` = steps):
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Level    | Tokens per run                                   |
+|----------|--------------------------------------------------|
+| rule     | 0                                                |
+| prompt   | in + out                                         |
+| workflow | n × (in + out)                                   |
+| agent    | Σₖ₌₁..ₙ (in + (k−1)·g) + n × out                 |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Monthly cost = per-run tokens × runs/day × 30 × price. Input and output tokens are priced separately.
