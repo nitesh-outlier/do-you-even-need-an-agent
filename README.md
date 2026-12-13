@@ -22,6 +22,12 @@ npm run dev
 
 Or use the CLI: `npx vercel` and then `npx vercel env add ANTHROPIC_API_KEY`.
 
+## Rate limiting
+
+The API route allows `RATE_LIMIT_PER_HOUR` checks per visitor IP per rolling hour (default 10) and `DAILY_LIMIT` checks per day site-wide (default 300). Both are optional env vars.
+
+For the limits to hold across Vercel's serverless instances, connect Upstash Redis: in Vercel, Project → Storage → Upstash (Redis) → Create and connect. That adds `KV_REST_API_URL` / `KV_REST_API_TOKEN` (or set `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` yourself). Without Redis, the limits are kept in memory per instance, which is weaker.
+
 ## Cost formulas
 
 Per run (`in` = input tokens per step, `out` = output tokens per step, `g` = context growth per step, `n` = steps):

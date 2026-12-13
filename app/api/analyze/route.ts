@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { VerdictSchema } from "@/lib/types";
+import { checkLimit, clientIp } from "@/lib/ratelimit";
 
 export const maxDuration = 60;
 
@@ -54,6 +55,19 @@ export async function POST(req: Request) {
     return Response.json(
       { error: "Server is missing ANTHROPIC_API_KEY." },
       { status: 500 },
+    );
+  }
+
+  const limit = await checkLimit(clientIp(req));
+  if (!limit.ok) {
+    const wait = humanWait(limit.retryAfterSec);
+    const error =
+      limit.scope === "visitor"
+        ? `You've hit the limit of checks per hour. Try again in ${wait}.`
+        : `This site has reached its daily limit of checks. Try again in ${wait}.`;
+    return Response.json(
+      { error },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } },
     );
   }
 
@@ -112,4 +126,11 @@ export async function POST(req: Request) {
     console.error(err);
     return Response.json({ error: "Something went wrong. Try again." }, { status: 500 });
   }
+}
+
+function humanWait(sec: number): string {
+  if (sec < 90) return `${sec} seconds`;
+  const min = Math.ceil(sec / 60);
+  if (min < 90) return `${min} minutes`;
+  return `${Math.ceil(min / 60)} hours`;
 }
