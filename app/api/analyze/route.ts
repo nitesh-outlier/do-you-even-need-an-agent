@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { VerdictSchema } from "@/lib/types";
-import { checkLimit, clientIp } from "@/lib/ratelimit";
+import { checkLimit, clientIp, type LimitResult } from "@/lib/ratelimit";
 
 export const maxDuration = 60;
 
@@ -30,8 +30,15 @@ Estimates (for all four levels, even infeasible ones):
 Give realistic whole numbers. Do not compute any costs.`;
 
 export async function POST(req: Request) {
-  // Checked first so every request, even a malformed one, counts toward the limit.
   const limit = await checkLimit(clientIp(req));
+  const res = await handle(req, limit);
+  // Diagnostic: shows which rate-limit store served this request.
+  res.headers.set("X-RateLimit-Store", limit.store);
+  return res;
+}
+
+async function handle(req: Request, limit: LimitResult): Promise<Response> {
+  // Checked first so every request, even a malformed one, counts toward the limit.
   if (!limit.ok) {
     const wait = humanWait(limit.retryAfterSec);
     const error =

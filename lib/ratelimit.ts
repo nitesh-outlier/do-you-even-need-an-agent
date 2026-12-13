@@ -16,9 +16,11 @@ function positiveInt(v: string | undefined, fallback: number) {
   return Number.isInteger(n) && n > 0 ? n : fallback;
 }
 
-export type LimitResult =
+export type LimitStore = "redis" | "memory" | "memory-fallback";
+export type LimitResult = { store: LimitStore } & (
   | { ok: true }
-  | { ok: false; scope: "visitor" | "site"; retryAfterSec: number };
+  | { ok: false; scope: "visitor" | "site"; retryAfterSec: number }
+);
 
 // --- Redis (preferred) -------------------------------------------------------
 
@@ -50,25 +52,25 @@ let memDay = { start: Date.now(), count: 0 };
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
 
-function memoryLimit(ip: string): LimitResult {
+function memoryLimit(ip: string, store: LimitStore = "memory"): LimitResult {
   const now = Date.now();
 
   const hits = (memVisitors.get(ip) ?? []).filter((t) => now - t < HOUR);
   if (hits.length >= PER_HOUR) {
     memVisitors.set(ip, hits);
-    return { ok: false, scope: "visitor", retryAfterSec: Math.ceil((hits[0] + HOUR - now) / 1000) };
+    return { store, ok: false, scope: "visitor", retryAfterSec: Math.ceil((hits[0] + HOUR - now) / 1000) };
   }
 
   if (now - memDay.start >= DAY) memDay = { start: now, count: 0 };
   if (memDay.count >= PER_DAY) {
-    return { ok: false, scope: "site", retryAfterSec: Math.ceil((memDay.start + DAY - now) / 1000) };
+    return { store, ok: false, scope: "site", retryAfterSec: Math.ceil((memDay.start + DAY - now) / 1000) };
   }
 
   hits.push(now);
   memVisitors.set(ip, hits);
   memDay.count++;
   if (memVisitors.size > 10_000) memVisitors.clear(); // keep memory bounded
-  return { ok: true };
+  return { store, ok: true };
 }
 
 // --- Public ------------------------------------------------------------------
@@ -85,17 +87,17 @@ export async function checkLimit(ip: string): Promise<LimitResult> {
   try {
     const visitor = await visitorLimiter.limit(ip);
     if (!visitor.success) {
-      return { ok: false, scope: "visitor", retryAfterSec: secondsUntil(visitor.reset) };
+      return { store: "redis", ok: false, scope: "visitor", retryAfterSec: secondsUntil(visitor.reset) };
     }
     const site = await siteLimiter.limit("all");
     if (!site.success) {
-      return { ok: false, scope: "site", retryAfterSec: secondsUntil(site.reset) };
+      return { store: "redis", ok: false, scope: "site", retryAfterSec: secondsUntil(site.reset) };
     }
-    return { ok: true };
+    return { store: "redis", ok: true };
   } catch (err) {
     // Redis unreachable: don't take the site down, use the per-instance limiter.
     console.error("Rate limit store error, using in-memory fallback", err);
-    return memoryLimit(ip);
+    return memoryLimit(ip, "memory-fallback");
   }
 }
 
